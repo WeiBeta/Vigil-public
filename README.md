@@ -23,7 +23,7 @@ In the current deployment, Scouts use DeepSeek 4.1 Flash with `low` reasoning ef
 
 ## Try the public preview
 
-This public preview contains the offline terminal-event parser and synthetic tests. You can run it locally. The full watchdog, Scout, Slack integration and operations chat belong to the private release candidate. The first shift’s settlement has been published. Field acceptance for the next shift is in progress.
+This public preview contains the offline terminal-event parser and synthetic tests. You can run it locally. The full watchdog, Scout, Slack integration and operations chat are available in the private Windows 1.0.0 release.
 
 From the repository root with Python 3.13, run:
 
