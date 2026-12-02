@@ -23,7 +23,7 @@ In the current deployment, Scouts use DeepSeek 4.1 Flash with `low` reasoning ef
 
 ## Try the public preview
 
-This public snapshot accompanies Vigil 1.1.1 and contains the offline terminal-event parser, synthetic tests, and a file manifest. The parser behaves as it did in 1.1.0. The private Windows edition updates the Scout startup check and lets the operations chat verify Scout windows independently.
+This public snapshot accompanies Vigil 1.1.2. It includes the offline terminal-event parser, synthetic tests, and a SHA-256 manifest. The parser behaves as it did in 1.1.1. The private Windows edition updates how the watchdog verifies turn history and checks follow-up messages before recovery.
 
 From the repository root with Python 3.13, run:
 
