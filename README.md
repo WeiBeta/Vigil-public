@@ -23,7 +23,7 @@ In the current deployment, Scouts use DeepSeek 4.1 Flash with `low` reasoning ef
 
 ## Try the public preview
 
-This public snapshot accompanies Vigil 1.1.2. It includes the offline terminal-event parser, synthetic tests, and a SHA-256 manifest. The parser behaves as it did in 1.1.1. The private Windows edition updates how the watchdog verifies turn history and checks follow-up messages before recovery.
+This public snapshot accompanies Vigil 1.1.3. The offline terminal-event parser is unchanged from 1.1.2 and ships with synthetic tests and a SHA-256 manifest. The private Windows edition observes repeated capacity errors for 15 seconds, follows the next turn if the host resumes, and staggers recovery for seats assigned to the same pool. Scouts use a bundled action to observe incidents.
 
 From the repository root with Python 3.13, run:
 
