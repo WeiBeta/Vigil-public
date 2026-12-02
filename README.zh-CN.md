@@ -23,7 +23,7 @@ Codex 会话以 `429` 或 `502` 结束回合后，通常需要有人留意到中
 
 ## 试用公开预览
 
-这份公开预览包含离线终态解析器及合成测试，可直接在本机运行。Windows 私有正式版 1.0.0 提供完整守护、Scout、Slack 集成和独立运维席。
+这份公开快照对应 Vigil 1.1.0，包含可离线运行的终态解析器、合成测试和文件清单。Windows 守护程序、运维工作域和 Scout 集成随私有版分发。
 
 在仓库根目录使用 Python 3.13 运行：
 
@@ -34,3 +34,7 @@ python -B -m unittest discover -s tests -p test_rollout_terminal.py -v
 解析器接收两条 UTF-8 JSON 记录，以及预期的目标线程、工作目录和回合。只有匹配的结构化终态错误才会产生观测；错线程、错回合、未支持的错误，或普通正文中偶现的 `429`，均不构成恢复授权。可对照阅读 [终态解析器](vigil/rollout_terminal.py) 与 [合成测试样例](tests/test_rollout_terminal.py)。
 
 每份公开快照都附带显式文件清单与逐件 SHA-256 摘要，见 [PUBLIC-MANIFEST.json](PUBLIC-MANIFEST.json)。
+
+## 许可证
+
+Vigil 采用 GNU Affero 通用公共许可证第 3 版（仅此版本，`AGPL-3.0-only`）。[许可证全文](LICENSE)

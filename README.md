@@ -23,7 +23,7 @@ In the current deployment, Scouts use DeepSeek 4.1 Flash with `low` reasoning ef
 
 ## Try the public preview
 
-This public preview contains the offline terminal-event parser and synthetic tests. You can run it locally. The full watchdog, Scout, Slack integration and operations chat are available in the private Windows 1.0.0 release.
+This public snapshot accompanies Vigil 1.1.0 and contains the offline terminal-event parser, synthetic tests, and a file manifest. The Windows watchdog, operations workspace and Scout integration are distributed in the private edition.
 
 From the repository root with Python 3.13, run:
 
@@ -34,3 +34,7 @@ python -B -m unittest discover -s tests -p test_rollout_terminal.py -v
 The parser takes two UTF-8 JSON records along with the expected thread, working directory, and turn. Only a matching structured terminal error can produce a fault observation; a mismatched thread or turn, an unsupported error, or ordinary message text that happens to mention `429` does not authorize recovery. Read the [terminal-event parser](vigil/rollout_terminal.py) alongside the [synthetic test cases](tests/test_rollout_terminal.py).
 
 Every public snapshot includes an explicit file list and per-file SHA-256 digests in [PUBLIC-MANIFEST.json](PUBLIC-MANIFEST.json).
+
+## License
+
+Vigil is licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). [License text](LICENSE)
