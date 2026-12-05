@@ -23,7 +23,7 @@ In the current deployment, Scouts use DeepSeek 4.1 Flash with `low` reasoning ef
 
 ## Try the public preview
 
-This public snapshot accompanies Vigil 1.1.4. It includes the offline terminal-event parser from 1.1.3, synthetic tests, and a per-file SHA-256 manifest. The private Windows edition can ask an idle Scout to check its own session after 90 minutes without a valid receipt. A timeout or a confirmed unload prompts the operator to check the Scout's dedicated window.
+This public snapshot accompanies Vigil 1.2.1 and contains the offline terminal-event parser, synthetic tests, and a per-file SHA-256 manifest. The private Windows release adds overnight coverage reminders and lets the owner renew an eligible shift from Slack or the dashboard.
 
 From the repository root with Python 3.13, run:
 
