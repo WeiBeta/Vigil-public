@@ -23,7 +23,7 @@ In the current deployment, Scouts use DeepSeek 4.1 Flash with `low` reasoning ef
 
 ## Try the public preview
 
-This public snapshot accompanies Vigil 1.2.1 and contains the offline terminal-event parser, synthetic tests, and a per-file SHA-256 manifest. The private Windows release adds overnight coverage reminders and lets the owner renew an eligible shift from Slack or the dashboard.
+This public snapshot accompanies Vigil 1.2.2 and contains the offline terminal-event parser, synthetic tests, and a per-file SHA-256 manifest. The private Windows release can run project notifications in the background without opening terminal windows.
 
 From the repository root with Python 3.13, run:
 
