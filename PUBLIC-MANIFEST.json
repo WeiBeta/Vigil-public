@@ -4,12 +4,12 @@
     ".gitattributes": "23302dd90b8bb74b44d365fafef8df20f809b61cb347023951ecf60a88a29651",
     ".gitignore": "22bc478fc0eb97818e8c2efd9a6c8f9dce55490bdd8074a3f2b6b8653c5c12d5",
     "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
-    "README.md": "ac9b055085efac415237cd71ba3aba5d6204550062f6d476048e57995d15b6ef",
-    "README.zh-CN.md": "6a266b78198ff93d41fa673d1978cfff97ac9fd7952a2691e89b5da9aae28983",
+    "README.md": "1078a29cf3a0bea190007e17c689b14ae332825f27ca1a5f6689a69dde502a8b",
+    "README.zh-CN.md": "a4748e5ec0b01207e45de7816bb685e5c6279a30e8a007e8198259bd58659a86",
     "assets/vigil-banner.png": "6f1f1582da1cb68cfc8a1ed5fc94e5857432abc43263f3ba711db8dd6b8dcf4b",
-    "tests/test_rollout_terminal.py": "8269a79a9db776e95622084d1324f8141a330766a31d5907a47f5f02a6ac9199",
-    "vigil/__init__.py": "2523692522b819688cdc2fb5f5211a7b2d77926bec1646333e7d4efc9a93c8cc",
-    "vigil/rollout_terminal.py": "176e51bf67e019bd414a2a7bcd870a45985e72d974f781c53d730a2896c8f145",
+    "tests/test_rollout_terminal.py": "e8099e32c5939070e5d89c37407cc1885d02976163da318457c48cc3389107fa",
+    "vigil/__init__.py": "fdd2375578c464ac86ba34cf7dee08c71a8062c0c5c91d0cfa4d6abbf630d734",
+    "vigil/rollout_terminal.py": "335b7ca58b83377ad4b256c6633e6d2680ef38ebefde1286b69f2805762bef1e",
     "vigil/rollout_time.py": "366ea2f8d4ebe79096b407bf82e91b2e13b775174828a29d4aff75e24e764ecd"
   },
   "schema_version": 1

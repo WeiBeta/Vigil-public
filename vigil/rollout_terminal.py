@@ -17,9 +17,19 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}")
 _JSON_STRUCTURE = re.compile(r'["\\{}\[\]]')
 CAPACITY_CLASSIFICATION = "model_service_capacity"
 _CAPACITY_VARIANT = "server_overloaded"
+OUTPUT_LIMIT_CLASSIFICATION = "model_output_limit"
+_OUTPUT_LIMIT_VARIANT = "max_output_tokens"
+_OUTPUT_LIMIT_ERROR = {
+    "message": "Incomplete response returned, reason: max_output_tokens",
+    "codex_error_info": "other",
+}
 _HTTP_ERROR_VARIANTS = ("response_too_many_failed_attempts", "http_connection_failed")
-TerminalFaultClassification = Literal["model_service_429", "model_service_502", "model_service_capacity"]
-TerminalErrorVariant = Literal["response_too_many_failed_attempts", "http_connection_failed", "server_overloaded"]
+TerminalFaultClassification = Literal[
+    "model_service_429", "model_service_502", "model_service_capacity", "model_output_limit",
+]
+TerminalErrorVariant = Literal[
+    "response_too_many_failed_attempts", "http_connection_failed", "server_overloaded", "max_output_tokens",
+]
 _HTTP_CLASSIFICATION: dict[int, TerminalFaultClassification] = {429: "model_service_429", 502: "model_service_502"}
 _UNSUPPORTED_INTEGER = object()
 
@@ -47,6 +57,17 @@ class RolloutTerminalResult(TypedDict):
     observation: TerminalFaultObservation | None
 
 
+def _terminal_observation(
+    classification: TerminalFaultClassification, variant: TerminalErrorVariant, status: int | None,
+    thread_id: str, turn_id: str, observed_at: str,
+) -> TerminalFaultObservation:
+    return {
+        "classification": classification, "thread_id": thread_id, "turn_id": turn_id, "observed_at": observed_at,
+        "http_status": status, "error_variant": variant, "coverage": "unknown", "ordering": "unknown",
+        "will_retry": None, "recovery_eligible": False, "source_verified": False,
+    }
+
+
 def _http_fault_classification(status: object) -> TerminalFaultClassification | None:
     return _HTTP_CLASSIFICATION.get(status) if type(status) is int else None
 
@@ -54,11 +75,15 @@ def _http_fault_classification(status: object) -> TerminalFaultClassification | 
 def _valid_terminal_error(classification: object, status: object, variant: object) -> bool:
     if classification == CAPACITY_CLASSIFICATION:
         return status is None and variant == _CAPACITY_VARIANT
+    if classification == OUTPUT_LIMIT_CLASSIFICATION:
+        return status is None and variant == _OUTPUT_LIMIT_VARIANT
     expected = _http_fault_classification(status)
     return expected is not None and classification == expected and variant in _HTTP_ERROR_VARIANTS
 
 
-def _refault_kind(fault: TerminalFaultObservation) -> Literal["new_429_502", "new_capacity"]:
+def _refault_kind(fault: TerminalFaultObservation) -> Literal["new_429_502", "new_capacity", "output_limit"]:
+    if fault["classification"] == OUTPUT_LIMIT_CLASSIFICATION:
+        return "output_limit"
     return "new_capacity" if fault["classification"] == CAPACITY_CLASSIFICATION else "new_429_502"
 
 
@@ -268,7 +293,12 @@ def parse_rollout_terminal(
     if error is None:
         return {"reason": "no_error", "observation": None}
     info = error.get("codex_error_info") if type(error) is dict else None
-    if info == _CAPACITY_VARIANT:
+    if error == _OUTPUT_LIMIT_ERROR:
+        if (event.get("thread_id", expected_thread_id) != expected_thread_id
+                or payload.get("thread_id", expected_thread_id) != expected_thread_id):
+            return {"reason": "session_mismatch", "observation": None}
+        error_variant, status, classification = _OUTPUT_LIMIT_VARIANT, None, OUTPUT_LIMIT_CLASSIFICATION
+    elif info == _CAPACITY_VARIANT:
         # The host writes a string variant at task_complete with no HTTP code. A non-null HTTP
         # status beside it contradicts the variant, so only these two observed keys are read.
         if any(error.get(key) is not None for key in ("http_status_code", "http_status")):
@@ -285,17 +315,7 @@ def parse_rollout_terminal(
 
     return {
         "reason": "observed",
-        "observation": {
-            "classification": classification,
-            "thread_id": expected_thread_id,
-            "turn_id": expected_turn_id,
-            "observed_at": observed_at,
-            "http_status": status,
-            "error_variant": error_variant,
-            "coverage": "unknown",
-            "ordering": "unknown",
-            "will_retry": None,
-            "recovery_eligible": False,
-            "source_verified": False,
-        },
+        "observation": _terminal_observation(
+            classification, error_variant, status, expected_thread_id, expected_turn_id, observed_at,
+        ),
     }

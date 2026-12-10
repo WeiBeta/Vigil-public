@@ -61,6 +61,18 @@ class RolloutTerminalTests(unittest.TestCase):
             },
         })
 
+    def test_output_limit_belongs_to_the_failed_turn_only(self):
+        message = "Incomplete response returned, reason: max_output_tokens"
+        error = {"message": message, "codex_error_info": "other"}
+        event = terminal(error, root_turn_id="fixture-root", last_agent_message=None)
+        observation = self.parse(event)["observation"]
+        self.assertEqual(observation["classification"], "model_output_limit")
+        self.assertEqual(observation["turn_id"], TARGET["expected_turn_id"])
+        self.assertFalse(observation["recovery_eligible"])
+        self.assert_unknown(self.parse(event, expected_turn_id="fixture-root"), "turn_mismatch")
+        self.assertIsNone(self.parse(terminal(last_agent_message=message))["observation"])
+        self.assertIsNone(self.parse(terminal(error | {"message": message + "."}))["observation"])
+
     def test_both_structured_variants_and_codes_ignore_prose(self):
         for variant in (VARIANT, CONNECTION_FAILED):
             for code, misleading_code in ((429, 502), (502, 429)):
