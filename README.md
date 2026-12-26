@@ -4,34 +4,41 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-When a Codex chat ends a turn with a `429` or `502`, someone usually has to notice the interruption, find the right window, and ask it to continue. Vigil runs locally on Windows and watches an explicit list of chats.
+This repository is the public snapshot for **Vigil 2.0.2**. It contains only the offline terminal-event parser, strict timestamp validation, synthetic tests, and the file integrity manifest. It does **not** include the full Windows watchdog, recovery queue, notifications, network access, or automatic recovery permissions.
 
-When recovery is enabled for a target, a dedicated Scout in Codex verifies the fault first. Vigil then queues one bounded recovery request within the active shift deadline and remaining budget, and follows the target's own records to confirm whether the message was consumed and the turn completed.
+The full Vigil 2.0.2 edition uses direct queuing and requires explicit authorization for recovery.
 
-## Two model-driven seats
+## Terminal-event parser criteria
 
-| Seat | Status | Responsibility |
-| --- | --- | --- |
-| **Scout** | In use | A dedicated chat kept open in its own Codex window inspects a named target when the watchdog requests an observation, and separate project groups can maintain their own Scouts. |
-| **Vigil operations chat** | In service | The operator uses this Codex chat to take over a shift, check targets and budgets, and publish the close for each project. |
+The parser reads two UTF-8 JSON lines—`session_meta` and `event_msg/task_complete`—and validates them against caller-supplied `expected_thread_id`, `expected_cwd`, `expected_turn_id`, and strict timestamp checks. It recognizes four structured terminal errors: `429`, `502`, `server_overloaded`, and `max_output_tokens`, where `max_output_tokens` matches only its exact error shape bound to the failed turn.
 
-## Model independence and selection
+Check the result's `reason` first. A match returns `observed` and an `observation`. The caller still needs to verify the source and decide whether recovery is authorized. Both `source_verified` and `recovery_eligible` remain `false`.
 
-**Both model-driven seats must use a non-GPT model served by an upstream inference service independent of GPT.** A different model name alone does not prove independence; verify which upstream provider and inference route your local Codex installation actually connects to. Otherwise, a GPT service interruption can take the observer and controller offline at the same moment as the chats they watch. The Windows host, Codex GUI, and local network remain shared dependencies.
+| Example | Outcome |
+| --- | --- |
+| Valid `session_meta` + `event_msg/task_complete` matching `expected_thread_id`, `expected_cwd`, `expected_turn_id`, and strict timestamps, with structured `429`, `502`, `server_overloaded`, or exact-shape turn-bound `max_output_tokens` | Returns an `observation` (`source_verified` and `recovery_eligible` both `false`) |
+| Plain message text mentioning `429`, `502`, `server_overloaded`, or a loose / unbound `max_output_tokens` mention | Rejected; does not count as a structured fault |
+| Wrong `expected_thread_id`, `expected_cwd`, or `expected_turn_id`, malformed JSON, failed timestamp validation, or unsupported error | Rejected; wrong target or turn cannot be recovered |
 
-In the current deployment, Scouts use DeepSeek 4.1 Flash with `low` reasoning effort. The operations chat uses the same model with `max` effort. Choose among independent upstream models supported by your Codex installation according to cost, then verify the chosen model in a live session for its role.
+Read the [terminal-event parser](vigil/rollout_terminal.py) alongside the [synthetic test cases](tests/test_rollout_terminal.py) for the exact implementation and fixtures.
 
-## Try the public preview
+## Full-edition operations changes (not in this snapshot)
 
-This public snapshot accompanies Vigil 1.2.13.post1. It includes the offline terminal-event parser, synthetic tests, and a per-file SHA-256 manifest. The parser and tests are unchanged from 1.2.6.
+The full watchdog can queue a recovery message directly under explicit authorization. It no longer needs a Scout to review each fault. A session can still be unloaded while its log is being followed. Queue acceptance alone provides no evidence of a reply.
 
-From the repository root with Python 3.13, run:
+If recovery fails, Vigil can alert the operator independently. When available, an authorized operations agent can claim the incident and ask the project lead to check the original task. Only the authorized lead may send one wake-up message to the original session. Check for a substantive reply and never retry an uncertain delivery.
+
+Record when monitoring actually started and stopped. A notification window may remain open after monitoring ends.
+
+## Run the synthetic tests
+
+Requires **Python 3.13** and uses only the Python standard library, with no third-party dependencies or network access.
+
+From the repository root, run:
 
 ```console
 python -B -m unittest discover -s tests -p test_rollout_terminal.py -v
 ```
-
-The parser takes two UTF-8 JSON records along with the expected thread, working directory, and turn. Only a matching structured terminal error can produce a fault observation; a mismatched thread or turn, an unsupported error, or ordinary message text that happens to mention `429` does not authorize recovery. Read the [terminal-event parser](vigil/rollout_terminal.py) alongside the [synthetic test cases](tests/test_rollout_terminal.py).
 
 Every public snapshot includes an explicit file list and per-file SHA-256 digests in [PUBLIC-MANIFEST.json](PUBLIC-MANIFEST.json).
 

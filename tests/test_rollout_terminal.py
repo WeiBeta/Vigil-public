@@ -230,6 +230,69 @@ class RolloutTerminalTests(unittest.TestCase):
         self.assertEqual(self.parse(event | {"extra": nested})["reason"], "observed")
         self.assert_unknown(self.parse(event | {"extra": [nested]}), "invalid_event_json")
 
+    def test_deep_response_validator_matches_strict_json_without_recursion_limit_changes(self):
+        from vigil.rollout_terminal import _MAX_LINE_BYTES, _is_deep_response_line, _object_line
+
+        original_limit = sys.getrecursionlimit()
+        original_digits = sys.get_int_max_str_digits()
+        opens, closes = b"[" * 8_192, b"]" * 8_192
+        obj_opens = b'{"n":' * 2_048
+        obj_closes = b"}" * 2_048
+        long_int = b"9" * 4301
+
+        valid_cases = {
+            "leading_list": b'{"type":"response_item","payload":' + opens + b"1" + closes + b"}\n",
+            "non_leading_escaped_key": (
+                b'{"payload":' + opens + b'{"k":' + long_int + b',"f":1.5e-10,"b":true,"z":null}' + closes
+                + br',"t\u0079pe":"response_\u0069tem"}' + b"\r\n"
+            ),
+            "deep_nested_objects": b'{"payload":' + obj_opens + b"0" + obj_closes + b',"type":"response_item"}\n',
+            "exact_size_limit": (
+                b'{"payload":' + opens + b"[]" + closes + b',"type":"response_item"}'
+                + b" " * (_MAX_LINE_BYTES - len(b'{"payload":' + opens + b"[]" + closes + b',"type":"response_item"}\n'))
+                + b"\n"
+            ),
+        }
+        self.assertEqual(len(valid_cases["exact_size_limit"]), _MAX_LINE_BYTES)
+        for name, raw in valid_cases.items():
+            with self.subTest(valid=name):
+                self.assertIsNone(_object_line(raw))
+                self.assertTrue(_is_deep_response_line(raw))
+
+        invalid_cases = {
+            "shallow_response": b'{"type":"response_item","payload":[1,2,3]}\n',
+            "string_braces_only": b'{"type":"response_item","payload":"' + b"{" * 32 + b'"}\n',
+            "over_size_limit": valid_cases["exact_size_limit"][:-1] + b" \n",
+            "deep_control": b'{"type":"event_msg","payload":' + opens + b"1" + closes + b"}\n",
+            "non_string_type": b'{"payload":' + opens + b"1" + closes + b',"type":123}\n',
+            "nested_type_only": b'{"payload":' + opens + b'{"type":"response_item"}' + closes + b"}\n",
+            "root_array": b"[" + valid_cases["leading_list"][:-1] + b"]\n",
+            "duplicate_root_key": (
+                b'{"type":"response_item","payload":' + opens + b"1" + closes + br',"t\u0079pe":"response_item"}' + b"\n"
+            ),
+            "duplicate_nested_key": (
+                b'{"payload":' + opens + br'{"a":1,"\u0061":2}' + closes + b',"type":"response_item"}\n'
+            ),
+            "trailing_comma_array": b'{"type":"response_item","payload":' + opens + b"1," + closes + b"}\n",
+            "trailing_comma_object": b'{"type":"response_item","payload":' + opens + b'{"a":1,}' + closes + b"}\n",
+            "leading_zero_number": b'{"type":"response_item","payload":' + opens + b"01" + closes + b"}\n",
+            "non_finite_float": b'{"type":"response_item","payload":' + opens + b"1e9999" + closes + b"}\n",
+            "nan_constant": b'{"type":"response_item","payload":' + opens + b"NaN" + closes + b"}\n",
+            "unescaped_control_char": b'{"type":"response_item","payload":' + opens + b'"\t"' + closes + b"}\n",
+            "bad_escape": b'{"type":"response_item","payload":' + opens + br'"\q"' + closes + b"}\n",
+            "utf8_bom": b"\xef\xbb\xbf" + valid_cases["leading_list"],
+            "invalid_utf8": b'{"type":"response_item","payload":' + opens + b'"' + bytes([0xFF]) + b'"' + closes + b"}\n",
+            "embedded_newline": b'{"type":"response_item",\n"payload":' + opens + b"1" + closes + b"}\n",
+            "trailing_document": valid_cases["leading_list"][:-1] + b"{}\n",
+            "non_bytes": valid_cases["leading_list"].decode("ascii"),
+        }
+        for name, raw in invalid_cases.items():
+            with self.subTest(invalid=name):
+                self.assertFalse(_is_deep_response_line(raw))
+
+        self.assertEqual(sys.getrecursionlimit(), original_limit)
+        self.assertEqual(sys.get_int_max_str_digits(), original_digits)
+
 
 if __name__ == "__main__":
     unittest.main()

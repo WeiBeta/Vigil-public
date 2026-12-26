@@ -15,6 +15,14 @@ _LARGE_NON_EVENTS = ("compacted", "response_item", "turn_context")
 _MAX_DEPTH = 16
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}")
 _JSON_STRUCTURE = re.compile(r'["\\{}\[\]]')
+_JSON_WS = re.compile(r"[ \t\r\n]*")
+_JSON_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+_NO_KEY = object()
+_OBJ_KEY_OR_END = 0
+_OBJ_KEY = 1
+_ARR_VAL_OR_END = 2
+_EXPECT_VAL = 3
+_AFTER_VAL = 4
 CAPACITY_CLASSIFICATION = "model_service_capacity"
 _CAPACITY_VARIANT = "server_overloaded"
 OUTPUT_LIMIT_CLASSIFICATION = "model_output_limit"
@@ -127,22 +135,20 @@ def _bounded_integer(token: str) -> object:
     return int(token) if len(token) <= 3 else _UNSUPPORTED_INTEGER
 
 
-def _check_depth(text: str, *, allow_extra_level: bool = False) -> bool:
+def _check_depth(text: str) -> bool:
     """Bound container nesting before decoding JSON, excluding string contents."""
-    limit = _MAX_DEPTH + int(allow_extra_level)
     # Two C-level scans settle the common case: nesting can never exceed the
     # number of opening delimiters, and delimiters inside strings only inflate
     # that count. Text skipped here is still decoded strictly by the caller, so
     # unbalanced or otherwise invalid records are rejected exactly as before.
     if text.count("{") + text.count("[") <= _MAX_DEPTH:
         return False
-    extra_level = False
     depth = 0
     position = 0
     while True:
         match = _JSON_STRUCTURE.search(text, position)
         if match is None:
-            return extra_level
+            return False
         char = match[0]
         position = match.end()
         if char == '"':
@@ -153,55 +159,28 @@ def _check_depth(text: str, *, allow_extra_level: bool = False) -> bool:
             _, position = scanstring(text, position)
         elif char in "{[":
             depth += 1
-            if depth > limit:
-                raise ValueError
             if depth > _MAX_DEPTH:
-                extra_level = True
+                raise ValueError
         elif char in "}]":
             depth -= 1
             if depth < 0:
                 raise ValueError
 
 
-def _within_depth(value: object, remaining: int) -> bool:
-    if type(value) is dict:
-        children = value.values()
-    elif type(value) is list:
-        children = value
-    else:
-        return True
-    return remaining > 0 and all(_within_depth(child, remaining - 1) for child in children)
-
-
-def _deep_compacted_history_only(row: dict[str, object]) -> bool:
-    """The one decoded level beyond the normal cap may only be replay history."""
-    payload = row.get("payload")
-    if (row.get("type") != "compacted" or type(payload) is not dict
-            or type(payload.get("message")) is not str
-            or type(payload.get("replacement_history")) is not list):
-        return False
-    return (
-        all(_within_depth(value, _MAX_DEPTH - 1) for key, value in row.items() if key != "payload")
-        and all(_within_depth(value, _MAX_DEPTH - 2) for key, value in payload.items()
-                if key != "replacement_history")
-    )
-
-
-def _object_line(
-    raw: object, *, max_bytes: int = _MAX_LINE_BYTES, allow_deep_compacted_history: bool = False,
-) -> dict[str, object] | None:
+def _object_line(raw: object, *, max_bytes: int = _MAX_LINE_BYTES) -> dict[str, object] | None:
     if type(raw) is not bytes or not 0 < len(raw) <= max_bytes:
         return None
-    large_compacted_history = allow_deep_compacted_history and len(raw) > _MAX_LINE_BYTES
     if raw.endswith(b"\r\n"):
-        raw = raw[:-2]
+        body = raw[:-2]
     elif raw.endswith(b"\n"):
-        raw = raw[:-1]
-    if b"\n" in raw or b"\r" in raw:
+        body = raw[:-1]
+    else:
+        body = raw
+    if b"\n" in body or b"\r" in body:
         return None
     try:
-        text = raw.decode("utf-8", "strict")
-        extra_level = _check_depth(text, allow_extra_level=large_compacted_history)
+        text = body.decode("utf-8", "strict")
+        _check_depth(text)
         value = json.loads(
             text, object_pairs_hook=_unique_fields,
             parse_constant=_reject_constant, parse_float=_finite_float,
@@ -209,9 +188,182 @@ def _object_line(
         )
     except ValueError:
         return None
-    if type(value) is not dict or (extra_level and not _deep_compacted_history_only(value)):
+    if type(value) is not dict:
         return None
     return value
+
+
+def _is_deep_response_line(raw: object, *, max_bytes: int = _MAX_LINE_BYTES) -> bool:
+    """Strictly validate a byte-bounded deep JSON object whose root type is response_item.
+
+    Uses an explicit heap stack with O(n) time and O(n) space (n <= max_bytes) and
+    O(1) call-stack depth without altering the global recursion limit or relaxing
+    the control-path parser.
+    """
+    if type(raw) is not bytes or not 0 < len(raw) <= max_bytes:
+        return False
+    if raw.endswith(b"\r\n"):
+        body = raw[:-2]
+    elif raw.endswith(b"\n"):
+        body = raw[:-1]
+    else:
+        body = raw
+    if b"\n" in body or b"\r" in body:
+        return False
+    if body.count(b"{") + body.count(b"[") <= _MAX_DEPTH:
+        return False
+    try:
+        text = body.decode("utf-8", "strict")
+    except ValueError:
+        return False
+
+    length = len(text)
+    ws_match = _JSON_WS.match
+    num_match = _JSON_NUMBER.match
+    pos = ws_match(text, 0).end() if text and text[0] in " \t\r\n" else 0
+    if pos >= length or text[pos] != "{":
+        return False
+    pos += 1
+    kinds = [True]
+    keys: list[object] = [_NO_KEY]
+    max_depth = 1
+    root_type: str | None = None
+    capturing_root_type = False
+    state = _OBJ_KEY_OR_END
+
+    try:
+        while True:
+            if pos < length and text[pos] in " \t\r\n":
+                pos = ws_match(text, pos).end()
+            if state == _AFTER_VAL:
+                if not kinds:
+                    return pos == length and max_depth > _MAX_DEPTH and root_type == "response_item"
+                if pos >= length:
+                    return False
+                ch = text[pos]
+                if kinds[-1]:
+                    if ch == ",":
+                        pos += 1
+                        state = _OBJ_KEY
+                    elif ch == "}":
+                        pos += 1
+                        kinds.pop()
+                        keys.pop()
+                    else:
+                        return False
+                else:
+                    if ch == ",":
+                        pos += 1
+                        state = _EXPECT_VAL
+                    elif ch == "]":
+                        pos += 1
+                        kinds.pop()
+                        keys.pop()
+                    else:
+                        return False
+                continue
+
+            if pos >= length:
+                return False
+            ch = text[pos]
+
+            if state <= _OBJ_KEY:
+                if ch == "}":
+                    if state == _OBJ_KEY:
+                        return False
+                    pos += 1
+                    kinds.pop()
+                    keys.pop()
+                    state = _AFTER_VAL
+                    continue
+                if ch != '"':
+                    return False
+                key, pos = scanstring(text, pos + 1, True)
+                seen = keys[-1]
+                if seen is _NO_KEY:
+                    keys[-1] = key
+                elif type(seen) is str:
+                    if key == seen:
+                        return False
+                    keys[-1] = {seen, key}
+                else:
+                    if key in seen:
+                        return False
+                    seen.add(key)
+                if pos < length and text[pos] in " \t\r\n":
+                    pos = ws_match(text, pos).end()
+                if pos >= length or text[pos] != ":":
+                    return False
+                pos += 1
+                capturing_root_type = len(kinds) == 1 and key == "type"
+                state = _EXPECT_VAL
+                continue
+
+            if ch == "]":
+                if state == _EXPECT_VAL:
+                    return False
+                pos += 1
+                kinds.pop()
+                keys.pop()
+                state = _AFTER_VAL
+                continue
+
+            if capturing_root_type:
+                capturing_root_type = False
+                if ch != '"':
+                    return False
+                val, pos = scanstring(text, pos + 1, True)
+                if val != "response_item":
+                    return False
+                root_type = val
+                state = _AFTER_VAL
+                continue
+
+            if ch == '"':
+                _, pos = scanstring(text, pos + 1, True)
+                state = _AFTER_VAL
+            elif ch == "{":
+                pos += 1
+                kinds.append(True)
+                keys.append(_NO_KEY)
+                if len(kinds) > max_depth:
+                    max_depth = len(kinds)
+                state = _OBJ_KEY_OR_END
+            elif ch == "[":
+                pos += 1
+                kinds.append(False)
+                keys.append(None)
+                if len(kinds) > max_depth:
+                    max_depth = len(kinds)
+                state = _ARR_VAL_OR_END
+            elif ch == "t":
+                if not text.startswith("true", pos):
+                    return False
+                pos += 4
+                state = _AFTER_VAL
+            elif ch == "f":
+                if not text.startswith("false", pos):
+                    return False
+                pos += 5
+                state = _AFTER_VAL
+            elif ch == "n":
+                if not text.startswith("null", pos):
+                    return False
+                pos += 4
+                state = _AFTER_VAL
+            elif ch == "-" or "0" <= ch <= "9":
+                matched = num_match(text, pos)
+                if matched is None:
+                    return False
+                token = matched[0]
+                if ("." in token or "e" in token or "E" in token) and not math.isfinite(float(token)):
+                    return False
+                pos = matched.end()
+                state = _AFTER_VAL
+            else:
+                return False
+    except ValueError:
+        return False
 
 
 def _large_pm_host_record(row: dict, thread_id: str) -> bool:
