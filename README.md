@@ -4,31 +4,61 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-This repository is the public snapshot for **Vigil 2.0.2**. It contains only the offline terminal-event parser, strict timestamp validation, synthetic tests, and the file integrity manifest. It does **not** include the full Windows watchdog, recovery queue, notifications, network access, or automatic recovery permissions.
+This repository is the public read-only snapshot of **Vigil 2.1.0**'s standalone offline terminal-event parser. Following the public export whitelist, it contains only the offline parser, strict timestamp validation, synthetic tests, package version metadata, license, banner asset, and file integrity manifest. It does **not** include Windows shift control, cold handover, a live watchdog, recovery queuing, Watchdesk, notifications, logon supervision, network access, automatic recovery permissions, or Windows release packages.
 
-The full Vigil 2.0.2 edition uses direct queuing and requires explicit authorization for recovery.
+**Comparison with `2.0.2`**: the offline terminal-event parser (`vigil/rollout_terminal.py`), strict timestamp validation (`vigil/rollout_time.py`), and synthetic tests (`tests/test_rollout_terminal.py`) have **no behavioral differences** from `2.0.2` (their implementation and test fixtures are unchanged).
 
 ## Terminal-event parser criteria
 
-The parser reads two UTF-8 JSON lines—`session_meta` and `event_msg/task_complete`—and validates them against caller-supplied `expected_thread_id`, `expected_cwd`, `expected_turn_id`, and strict timestamp checks. It recognizes four structured terminal errors: `429`, `502`, `server_overloaded`, and `max_output_tokens`, where `max_output_tokens` matches only its exact error shape bound to the failed turn.
+`parse_rollout_terminal` reads two caller-supplied UTF-8 JSON `bytes` lines—`session_meta_line` (`session_meta`) and `event_line` (`event_msg/task_complete`)—strictly in memory with no file or network I/O, validating them against caller-supplied `expected_thread_id`, `expected_turn_id`, and `expected_cwd` (compared after normalizing `\` to `/`), with strict UTC timestamp validation applied to the event's `timestamp`. It recognizes four structured terminal errors: `429`, `502`, `server_overloaded`, and `max_output_tokens`, where `max_output_tokens` matches only its exact error shape bound to the failed turn.
 
-Check the result's `reason` first. A match returns `observed` and an `observation`. The caller still needs to verify the source and decide whether recovery is authorized. Both `source_verified` and `recovery_eligible` remain `false`.
+The returned Python `dict` has only two top-level keys: `"reason"` and `"observation"`. **Check `result["reason"]` first**:
+
+- When `result["reason"] == "observed"`, `result["observation"]` is a `dict` containing the parsed fields alongside `"coverage": "unknown"`, `"ordering": "unknown"`, `"source_verified": False`, and `"recovery_eligible": False`.
+- On any rejection (`result["reason"] != "observed"`), `result["observation"]` is `None` (those four fields exist only inside a matched `observation` dict, never at the top level).
+
+```python
+# Matched return shape (all values illustrative; parser performs no recovery)
+{
+    "reason": "observed",
+    "observation": {
+        "classification": "model_service_429",
+        "thread_id": "...",
+        "turn_id": "...",
+        "observed_at": "...",
+        "http_status": 429,
+        "error_variant": "response_too_many_failed_attempts",
+        "coverage": "unknown",
+        "ordering": "unknown",
+        "will_retry": None,
+        "recovery_eligible": False,
+        "source_verified": False,
+    },
+}
+
+# Rejected return shape (e.g. "no_error", "session_mismatch", "invalid_timestamp")
+{"reason": "no_error", "observation": None}
+```
+
+The caller remains responsible for source verification, ordering, coverage, and any authorization or sign-off decision; parser output never grants or triggers recovery.
 
 | Example | Outcome |
 | --- | --- |
-| Valid `session_meta` + `event_msg/task_complete` matching `expected_thread_id`, `expected_cwd`, `expected_turn_id`, and strict timestamps, with structured `429`, `502`, `server_overloaded`, or exact-shape turn-bound `max_output_tokens` | Returns an `observation` (`source_verified` and `recovery_eligible` both `false`) |
-| Plain message text mentioning `429`, `502`, `server_overloaded`, or a loose / unbound `max_output_tokens` mention | Rejected; does not count as a structured fault |
-| Wrong `expected_thread_id`, `expected_cwd`, or `expected_turn_id`, malformed JSON, failed timestamp validation, or unsupported error | Rejected; wrong target or turn cannot be recovered |
+| Valid `session_meta` + `event_msg/task_complete` `bytes` lines matching `expected_thread_id`, `expected_cwd` (slash-normalized), `expected_turn_id`, and strict UTC event `timestamp`, with structured `429`, `502`, `server_overloaded`, or exact-shape turn-bound `max_output_tokens` | `result["reason"] == "observed"` with `result["observation"]` dict (`source_verified` and `recovery_eligible` are `False`, `coverage` and `ordering` are `"unknown"`) |
+| Plain message text mentioning `429`, `502`, `server_overloaded`, or a loose / unbound `max_output_tokens` mention | Rejected (`result["observation"] is None`); does not count as a structured fault |
+| Wrong `expected_thread_id`, `expected_cwd`, or `expected_turn_id`, malformed JSON, failed event timestamp validation, or unsupported error | Rejected (`result["observation"] is None`); wrong target or turn is not matched |
 
-Read the [terminal-event parser](vigil/rollout_terminal.py) alongside the [synthetic test cases](tests/test_rollout_terminal.py) for the exact implementation and fixtures.
+Read the [terminal-event parser](vigil/rollout_terminal.py), [strict timestamp validation](vigil/rollout_time.py), and [synthetic test cases](tests/test_rollout_terminal.py) for the exact implementation and fixtures.
 
-## Full-edition operations changes (not in this snapshot)
+## Exported scope & boundary
 
-The full watchdog can queue a recovery message directly under explicit authorization. It no longer needs a Scout to review each fault. A session can still be unloaded while its log is being followed. Queue acceptance alone provides no evidence of a reply.
+This public snapshot exports only the explicit whitelist files:
 
-If recovery fails, Vigil can alert the operator independently. When available, an authorized operations agent can claim the incident and ask the project lead to check the original task. Only the authorized lead may send one wake-up message to the original session. Check for a substantive reply and never retry an uncertain delivery.
+- `vigil/rollout_terminal.py`, `vigil/rollout_time.py`, `vigil/__init__.py`
+- `tests/test_rollout_terminal.py`
+- `README.md`, `README.zh-CN.md`, `assets/vigil-banner.png`, `LICENSE`, `.gitattributes`, `.gitignore`, and the generated [PUBLIC-MANIFEST.json](PUBLIC-MANIFEST.json)
 
-Record when monitoring actually started and stopped. A notification window may remain open after monitoring ends.
+This repository provides the standalone offline parser only. It does not distribute Windows shift control, live monitoring, recovery execution, or downloadable Windows release archives, and parser output never grants recovery authority or bypasses caller verification and sign-off.
 
 ## Run the synthetic tests
 
