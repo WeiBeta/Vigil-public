@@ -4,9 +4,9 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-This repository is the public read-only snapshot of **Vigil 2.1.9**'s standalone offline terminal-event parser. Following the public export whitelist, it contains only the offline parser, strict timestamp validation, synthetic tests, package version metadata, license, banner asset, and file integrity manifest. It does **not** include Windows shift control, cold handover, a live watchdog, recovery queuing, Watchdesk, notifications, logon supervision, network access, automatic recovery permissions, or Windows release packages.
+This repository is the public read-only snapshot of **Vigil 2.1.10**'s standalone offline terminal-event parser. Following the public export whitelist, it contains only the offline parser, strict timestamp validation, synthetic tests, package version metadata, license, banner asset, and file integrity manifest. It does **not** include Windows shift control, cold handover, a live watchdog, recovery queuing, Watchdesk, notifications, logon supervision, network access, automatic recovery permissions, or Windows release packages.
 
-**Comparison with `2.0.2`, `2.1.0`, `2.1.3`, `2.1.4`, `2.1.5`, `2.1.6`, `2.1.7`, and `2.1.8`**: the offline terminal-event parser (`vigil/rollout_terminal.py`), strict timestamp validation (`vigil/rollout_time.py`), and synthetic tests (`tests/test_rollout_terminal.py`) have **no behavioral differences** from `2.0.2`, `2.1.0`, `2.1.3`, `2.1.4`, `2.1.5`, `2.1.6`, `2.1.7`, or `2.1.8` (parsing semantics are unchanged; only snapshot metadata and documentation are updated for `2.1.9`).
+**Comparison with `2.0.2`, `2.1.0`, `2.1.3`, `2.1.4`, `2.1.5`, `2.1.6`, `2.1.7`, `2.1.8`, and `2.1.9`**: the offline terminal-event parser (`vigil/rollout_terminal.py`), strict timestamp validation (`vigil/rollout_time.py`), and synthetic tests (`tests/test_rollout_terminal.py`) have **no behavioral differences** from `2.0.2`, `2.1.0`, `2.1.3`, `2.1.4`, `2.1.5`, `2.1.6`, `2.1.7`, or `2.1.9` (parsing semantics are unchanged; only snapshot metadata and documentation are updated for `2.1.10`).
 
 ## Terminal-event parser criteria
 
